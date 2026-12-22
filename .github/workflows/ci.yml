@@ -1,7 +1,8 @@
 # Tests on every pull request. A version tag (or a published GitHub release) also
 # builds the Linux packages and the unsigned Windows zip and installer, then attaches
 # them to the release. Pushing the tag is what publishes; this file does not run a
-# release on ordinary pushes to main.
+# release on ordinary pushes to main. Run it by hand (Actions > CI > Run workflow) to
+# get the Windows zip and installer as an artifact, kept for 3 days.
 name: CI
 
 on:
@@ -11,6 +12,7 @@ on:
     tags: ["v*"]
   release:
     types: [published]
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -66,10 +68,12 @@ jobs:
           }
           Get-ChildItem dist | Format-Table Name, Length
       - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'release' || github.event_name == 'workflow_dispatch'
         with:
           name: windows-dist
           path: dist/*
           if-no-files-found: error
+          retention-days: ${{ github.event_name == 'workflow_dispatch' && 3 || 1 }}
 
   linux-package:
     name: linux packages
@@ -92,10 +96,11 @@ jobs:
           name: linux-dist
           path: dist/*
           if-no-files-found: error
+          retention-days: 1
 
   publish:
     name: publish release
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'release'
+    if: github.event_name != 'workflow_dispatch' && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'release')
     needs: [test, windows-package, linux-package]
     runs-on: ubuntu-latest
     permissions:
